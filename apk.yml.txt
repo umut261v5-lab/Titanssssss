@@ -1,0 +1,35 @@
+name: APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+      - name: Unzip
+        run: unzip -o "$(ls *.zip | head -n 1)" -d game
+      - name: Three.js
+        run: |
+          cd game/app/src/main/assets
+          B=https://cdn.jsdelivr.net/npm/three@0.160.0
+          curl -fsSL --create-dirs -o vendor/three.module.js $B/build/three.module.js
+          for f in utils/BufferGeometryUtils.js objects/Reflector.js loaders/GLTFLoader.js; do
+            curl -fsSL --create-dirs -o vendor/jsm/$f $B/examples/jsm/$f
+          done
+          sed -i "s#$B/build/three.module.js#./vendor/three.module.js#; s#$B/examples/jsm/#./vendor/jsm/#" index.html
+      - name: Build
+        run: cd game && gradle assembleDebug --no-daemon
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp game/app/build/outputs/apk/debug/app-debug.apk ScrapTitans.apk
+          gh release create "apk-$GITHUB_RUN_NUMBER" ScrapTitans.apk --title "Scrap Titans $GITHUB_RUN_NUMBER" --notes "Android APK"
